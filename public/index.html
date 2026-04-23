@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>CRM App</title>
+  <style>
+    body { font-family: Arial; padding: 20px; }
+    .tab { cursor: pointer; padding: 10px; display: inline-block; background: #ddd; margin-right: 5px; }
+    .active { background: #aaa; }
+    .content { display: none; margin-top: 20px; }
+    .show { display: block; }
+    li { margin: 5px 0; }
+  </style>
+</head>
+<body>
+
+<h1>Binary City CRM System</h1>
+
+<div>
+  <div class="tab active" onclick="showTab('clients', event)">Clients</div>
+  <div class="tab" onclick="showTab('contacts', event)">Contacts</div>
+</div>
+
+<!-- CLIENTS -->
+<div id="clients" class="content show">
+  <h2>Clients</h2>
+
+  <input id="clientName" placeholder="Client Name" />
+  <button onclick="addClient()">Add Client</button>
+
+  <ul id="clientList"></ul>
+
+  <hr />
+
+  <!-- Hidden until client selected -->
+  <div id="linkSection" style="display:none;">
+    <h3>Selected Client</h3>
+    <div id="selectedClient"></div>
+
+    <h4>Link Contact</h4>
+    <select id="contactDropdown"></select>
+    <button onclick="linkContact()">Link</button>
+
+    <h4>Client Contacts</h4>
+    <ul id="clientContacts"></ul>
+  </div>
+</div>
+
+<!-- CONTACTS -->
+<div id="contacts" class="content">
+  <h2>Contacts</h2>
+
+  <input id="firstName" placeholder="First Name" />
+  <input id="lastName" placeholder="Last Name" />
+  <input id="email" placeholder="Email" />
+  <button onclick="addContact()">Add Contact</button>
+
+  <ul id="contactList"></ul>
+</div>
+
+<script>
+const API = "http://localhost:3000";
+
+let selectedClientId = null;
+let allContacts = [];
+
+// TABS
+function showTab(tab, e) {
+  document.querySelectorAll(".content").forEach(el => el.classList.remove("show"));
+  document.querySelectorAll(".tab").forEach(el => el.classList.remove("active"));
+
+  document.getElementById(tab).classList.add("show");
+  e.target.classList.add("active");
+}
+
+// LOAD CLIENTS
+async function loadClients() {
+  const res = await fetch(API + "/clients");
+  const data = await res.json();
+
+  const list = document.getElementById("clientList");
+  list.innerHTML = "";
+
+  if (data.data && data.data.length === 0) {
+    list.innerHTML = "<li>No client(s) found</li>";
+    return;
+  }
+
+  (data.data || data).forEach(c => {
+    const li = document.createElement("li");
+
+    li.textContent = `${c.name} (${c.code || ""}) - click to manage`;
+    li.style.cursor = "pointer";
+
+    li.onclick = () => {
+      document.querySelectorAll("#clientList li").forEach(el => el.style.fontWeight = "normal");
+      li.style.fontWeight = "bold";
+
+      selectClient(c);
+    };
+
+    list.appendChild(li);
+  });
+}
+
+// ADD CLIENT
+async function addClient() {
+  const name = document.getElementById("clientName").value;
+
+  await fetch(API + "/clients", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name })
+  });
+
+  document.getElementById("clientName").value = "";
+  loadClients();
+}
+
+// LOAD CONTACTS
+async function loadContacts() {
+  const res = await fetch(API + "/contacts");
+  const data = await res.json();
+
+  allContacts = data.data || data;
+
+  const list = document.getElementById("contactList");
+  list.innerHTML = "";
+
+  if (data.data && data.data.length === 0) {
+    list.innerHTML = "<li>No contact(s) found</li>";
+    return;
+  }
+
+  (data.data || data).forEach(c => {
+    const li = document.createElement("li");
+    li.textContent = c.first_name + " " + c.last_name;
+    list.appendChild(li);
+  });
+}
+
+// ADD CONTACT
+async function addContact() {
+  const first_name = document.getElementById("firstName").value;
+  const last_name = document.getElementById("lastName").value;
+  const email = document.getElementById("email").value;
+
+  await fetch(API + "/contacts", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ first_name, last_name, email })
+  });
+
+  document.getElementById("firstName").value = "";
+  document.getElementById("lastName").value = "";
+  document.getElementById("email").value = "";
+
+  loadContacts();
+}
+
+// SELECT CLIENT
+function selectClient(client) {
+  selectedClientId = client.id;
+
+  document.getElementById("selectedClient").textContent = `${client.name} (${client.code || ""})`;
+
+  document.getElementById("linkSection").style.display = "block";
+
+  populateDropdown();
+  loadClientContacts();
+}
+
+// POPULATE DROPDOWN
+function populateDropdown() {
+  const dropdown = document.getElementById("contactDropdown");
+  dropdown.innerHTML = "";
+
+  allContacts.forEach(c => {
+    const option = document.createElement("option");
+    option.value = c.id;
+    option.textContent = c.first_name + " " + c.last_name;
+    dropdown.appendChild(option);
+  });
+}
+
+// LINK CONTACT
+async function linkContact() {
+  if (!selectedClientId) {
+    alert("Please select a client first");
+    return;
+  }
+
+  if (allContacts.length === 0) {
+    alert("No contacts available to link");
+    return;
+  }
+
+  const contactId = document.getElementById("contactDropdown").value;
+
+  await fetch(`${API}/clients/${selectedClientId}/contacts`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ contactId })
+  });
+
+  loadClientContacts();
+}
+
+// LOAD CLIENT CONTACTS
+async function loadClientContacts() {
+  const res = await fetch(`${API}/clients/${selectedClientId}/contacts`);
+  const data = await res.json();
+
+  const list = document.getElementById("clientContacts");
+  list.innerHTML = "";
+
+  if (data.data && data.data.length === 0) {
+    list.innerHTML = "<li>No contact(s) found</li>";
+    return;
+  }
+
+  (data.data || data).forEach(c => {
+    const li = document.createElement("li");
+
+    li.textContent = c.first_name + " " + c.last_name;
+
+    const btn = document.createElement("button");
+    btn.textContent = "Unlink";
+    btn.onclick = () => unlinkContact(c.id);
+
+    li.appendChild(btn);
+    list.appendChild(li);
+  });
+}
+
+// UNLINK
+async function unlinkContact(contactId) {
+  await fetch(`${API}/clients/${selectedClientId}/contacts/${contactId}`, {
+    method: "DELETE"
+  });
+
+  loadClientContacts();
+}
+
+// INIT
+loadClients();
+loadContacts();
+</script>
+
+</body>
+</html>
